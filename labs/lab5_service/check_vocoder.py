@@ -1,7 +1,11 @@
 import argparse
+import math
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
 import torch
+from scipy.signal import resample_poly
 from speechbrain.inference.vocoders import HIFIGAN
 from TTS.config.shared_configs import BaseAudioConfig
 from TTS.utils.audio import AudioProcessor
@@ -35,7 +39,13 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     ap = AudioProcessor.init_from_config(audio_config)
-    wav = ap.load_wav(args.wav_path)
+    wav, source_rate = sf.read(args.wav_path, dtype="float32")
+    if wav.ndim > 1:
+        wav = wav.mean(axis=1)
+    if source_rate != audio_config.sample_rate:
+        divisor = math.gcd(source_rate, audio_config.sample_rate)
+        wav = resample_poly(wav, audio_config.sample_rate // divisor, source_rate // divisor)
+    wav = np.asarray(wav, dtype=np.float32)
     mel = ap.melspectrogram(wav)
     print(f"mel {mel.shape}, range [{mel.min():.2f}, {mel.max():.2f}]")
 

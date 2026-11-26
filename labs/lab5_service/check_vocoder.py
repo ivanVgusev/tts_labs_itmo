@@ -1,44 +1,56 @@
-"""Copy-synthesis check: real wav -> mel -> HiFi-GAN -> wav. No acoustic model involved.
-
-    python check_vocoder.py ../../data/RUSLAN/RUSLAN/000000_RUSLAN.wav
-"""
-import sys
+import argparse
+from pathlib import Path
 
 import torch
 from speechbrain.inference.vocoders import HIFIGAN
-
 from TTS.config.shared_configs import BaseAudioConfig
 from TTS.utils.audio import AudioProcessor
 
-wav_path = sys.argv[1]
 
-# These five differ from coqui's defaults and are what the vocoder was trained on.
-audio_config = BaseAudioConfig(
-    sample_rate=22050, fft_size=1024, win_length=1024, hop_length=256, num_mels=80,
-    mel_fmin=0.0,
-    mel_fmax=8000.0,          # coqui default: None
-    spec_gain=1.0,            # coqui default: 20
-    log_func="np.log",        # coqui default: np.log10
-    signal_norm=False,        # coqui default: True
-    do_trim_silence=False,    # coqui default: True
-    preemphasis=0.0, ref_level_db=20, trim_db=60.0,
-)
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("wav_path")
+    parser.add_argument("--output-dir", default="audio")
+    parser.add_argument("--device", default="cuda")
+    args = parser.parse_args()
 
-ap = AudioProcessor.init_from_config(audio_config)
-wav = ap.load_wav(wav_path)
-mel = ap.melspectrogram(wav)
+    audio_config = BaseAudioConfig(
+        sample_rate=22050,
+        fft_size=1024,
+        win_length=1024,
+        hop_length=256,
+        num_mels=80,
+        mel_fmin=0.0,
+        mel_fmax=8000.0,
+        spec_gain=1.0,
+        log_func="np.log",
+        signal_norm=False,
+        do_trim_silence=False,
+        preemphasis=0.0,
+        ref_level_db=20,
+        trim_db=60.0,
+    )
+    device = args.device if args.device == "cpu" or torch.cuda.is_available() else "cpu"
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-# A natural RUSLAN mel spans about [-10.2, 0.5]. Far from that means the config is wrong.
-print(f"mel {mel.shape}, range [{mel.min():.2f}, {mel.max():.2f}]")
+    ap = AudioProcessor.init_from_config(audio_config)
+    wav = ap.load_wav(args.wav_path)
+    mel = ap.melspectrogram(wav)
+    print(f"mel {mel.shape}, range [{mel.min():.2f}, {mel.max():.2f}]")
 
-hifi_gan = HIFIGAN.from_hparams(source="speechbrain/tts-hifigan-libritts-22050Hz",
-                                savedir="pretrained_models/hifigan")
-with torch.no_grad():
-    vocoded = hifi_gan.decode_batch(torch.tensor(mel)).squeeze().cpu().numpy()
+    hifi_gan = HIFIGAN.from_hparams(
+        source="speechbrain/tts-hifigan-libritts-22050Hz",
+        savedir=str(output_dir / "pretrained_vocoder"),
+        run_opts={"device": device},
+    )
+    with torch.no_grad():
+        vocoded = hifi_gan.decode_batch(torch.tensor(mel).to(device)).squeeze().cpu().numpy()
 
-ap.save_wav(wav, "natural.wav", sr=22050)
-ap.save_wav(vocoded, "copysynth_hifigan.wav", sr=22050)
-ap.save_wav(ap.inv_melspectrogram(mel), "copysynth_griffinlim.wav", sr=22050)
+    ap.save_wav(wav, str(output_dir / "natural.wav"), sr=22050)
+    ap.save_wav(vocoded, str(output_dir / "copysynth_hifigan.wav"), sr=22050)
+    ap.save_wav(ap.inv_melspectrogram(mel), str(output_dir / "copysynth_griffinlim.wav"), sr=22050)
 
-# HiFi-GAN should sound almost like the original; Griffin-Lim is what lab 4 used.
-print("wrote natural.wav, copysynth_hifigan.wav, copysynth_griffinlim.wav")
+
+if __name__ == "__main__":
+    main()

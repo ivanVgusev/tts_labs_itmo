@@ -17,12 +17,19 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     pipeline = TTSPipeline(args.run_dir, args.device)
     texts = pd.read_csv(Path(__file__).parent / "data" / "evaluation_text.csv", sep="|")
+    timing_rows = []
 
     for row in texts.itertuples(index=False):
         wav, timings = pipeline(row.text)
         pipeline.save(wav, output_dir / f"{row.id}.wav")
+        timing_rows.append({"id": row.id, **timings.stages,
+                            "total": timings.total,
+                            "audio_seconds": timings.audio_seconds,
+                            "rtf": timings.rtf})
         print(row.id)
         print(timings.report())
+
+    pd.DataFrame(timing_rows).to_csv(output_dir / "timings.csv", index=False)
 
 
 if __name__ == "__main__":

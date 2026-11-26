@@ -120,9 +120,25 @@ class TTSPipeline:
         unknown = set(phones) - self.phone_set
         if unknown:
             raise ValueError(f"Unknown phones: {sorted(unknown)}")
-        with torch.no_grad():
-            output = self.model.synthesize(" ".join(phones), self.config, use_griffin_lim=False)
-        return output["outputs"]["model_outputs"][0].detach().cpu().numpy().T
+        try:
+            with torch.no_grad():
+                output = self.model.synthesize(" ".join(phones), self.config, use_griffin_lim=False)
+            return output["outputs"]["model_outputs"][0].detach().cpu().numpy().T
+        except RuntimeError as error:
+            if "PositionalEncoding is limited to" not in str(error) or len(phones) < 2:
+                raise
+            split_at = self._split_phones(phones)
+            left = self.mel(phones[:split_at])
+            right = self.mel(phones[split_at:])
+            return np.concatenate([left, right], axis=1)
+
+    @staticmethod
+    def _split_phones(phones: list[str]) -> int:
+        middle = len(phones) // 2
+        pauses = [index + 1 for index, phone in enumerate(phones) if phone == SIL]
+        if pauses:
+            return min(pauses, key=lambda index: abs(index - middle))
+        return middle
 
     def vocode(self, mel: np.ndarray) -> np.ndarray:
         import torch

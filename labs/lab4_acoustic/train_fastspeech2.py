@@ -315,6 +315,9 @@ def main() -> None:
         eval_samples=eval_samples,
         parse_command_line_args=False
     )
+    # A resumed run can restore a best model saved after evaluation with no train loss.
+    if trainer.best_loss["train_loss"] is None:
+        trainer.best_loss["train_loss"] = float("inf")
     trainer.fit()
 
 

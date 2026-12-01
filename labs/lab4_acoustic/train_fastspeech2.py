@@ -202,6 +202,14 @@ def preflight(tokenizer, samples, n: int = 200) -> None:
     print("--- pre-flight ok ---\n")
 
 
+class ResumeSafeTrainer(Trainer):
+    def _restore_best_loss(self) -> None:
+        super()._restore_best_loss()
+        # Checkpoints saved without a train loss cannot be compared to later epochs.
+        if isinstance(self.best_loss, dict) and self.best_loss["train_loss"] is None:
+            self.best_loss["train_loss"] = float("inf")
+
+
 def main() -> None:
     """Build the config from the flags, check the data, and hand over to the trainer."""
     args = parse_args()
@@ -304,7 +312,7 @@ def main() -> None:
     config.test_sentences = [item["text"] for item in eval_samples[:3]]
 
     model = ForwardTTS(config, ap, tokenizer, speaker_manager=None)
-    trainer = Trainer(
+    trainer = ResumeSafeTrainer(
         TrainerArgs(
             continue_path=args.continue_path
         ),
@@ -315,9 +323,6 @@ def main() -> None:
         eval_samples=eval_samples,
         parse_command_line_args=False
     )
-    # A resumed run can restore a best model saved after evaluation with no train loss.
-    if trainer.best_loss["train_loss"] is None:
-        trainer.best_loss["train_loss"] = float("inf")
     trainer.fit()
 
 

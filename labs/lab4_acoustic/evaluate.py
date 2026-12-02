@@ -32,7 +32,6 @@ Two reference numbers are printed beside your model's:
 """
 import argparse
 import csv
-import json
 from pathlib import Path
 
 import numpy as np
@@ -168,7 +167,7 @@ def main() -> None:
     from TTS.tts.models.forward_tts import ForwardTTS
     from TTS.tts.utils.text.tokenizer import TTSTokenizer
     from TTS.utils.audio import AudioProcessor
-    from TTS.tts.configs.shared_configs import CharactersConfig
+    from character_config import load_characters
 
     args = parse_args()
     checkpoint = args.checkpoint
@@ -184,9 +183,7 @@ def main() -> None:
 
     config = load_config(str(config_path))
 
-    character_cfg = json.loads(open(str(config_path)).read())['characters']
-    character_cfg = CharactersConfig(**character_cfg)
-    config.characters = character_cfg
+    config.characters = load_characters(config_path.parent)
 
     ap = AudioProcessor.init_from_config(config)
     tokenizer, config = TTSTokenizer.init_from_config(config)

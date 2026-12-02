@@ -38,6 +38,8 @@ from TTS.tts.models.forward_tts import ForwardTTS, ForwardTTSArgs
 from TTS.tts.utils.text.tokenizer import TTSTokenizer
 from TTS.utils.audio import AudioProcessor
 
+from character_config import save_characters
+
 torch.multiprocessing.set_sharing_strategy("file_system")
 
 MULTICHAR_CLASS = "TTS.tts.utils.text.characters.MulticharPhonemes"
@@ -312,6 +314,7 @@ def main() -> None:
     config.test_sentences = [item["text"] for item in eval_samples[:3]]
 
     model = ForwardTTS(config, ap, tokenizer, speaker_manager=None)
+    character_config = config.characters
     trainer = ResumeSafeTrainer(
         TrainerArgs(
             continue_path=args.continue_path
@@ -323,6 +326,9 @@ def main() -> None:
         eval_samples=eval_samples,
         parse_command_line_args=False
     )
+    # Trainer reloads config.json on resume; restore the exact phone list.
+    config.characters = character_config
+    save_characters(trainer.output_path, character_config, phones)
     trainer.fit()
 
 

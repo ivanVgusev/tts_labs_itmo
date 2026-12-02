@@ -1,13 +1,13 @@
-import json
 from pathlib import Path
 
 import soundfile as sf
 import torch
 from TTS.tts.configs.fastspeech2_config import Fastspeech2Config
-from TTS.tts.configs.shared_configs import CharactersConfig
 from TTS.tts.models.forward_tts import ForwardTTS
 from TTS.tts.utils.text.tokenizer import TTSTokenizer
 from TTS.utils.audio import AudioProcessor
+
+from character_config import load_characters
 
 CONFIG_PATH = Path("labs/lab4_acoustic/runs/yes_pitch_yes_duration/yes_pitch_yes_duration-October-30-2026_03+11PM-71553a3/config.json")
 CHECKPOINT_PATH = Path("labs/lab4_acoustic/runs/yes_pitch_yes_duration/yes_pitch_yes_duration-October-30-2026_03+11PM-71553a3/checkpoint_615209.pth")
@@ -16,26 +16,12 @@ SOUNDFILE_DIR = Path("inference/yes_pitch_yes_duration")
 SOUNDFILE_DIR.mkdir(exist_ok=True)
 SOUNDFILE_PATH = SOUNDFILE_DIR / SOUNDFILE_NAME
 
-# Читаем исходные значения без десериализации Coqpit
-with CONFIG_PATH.open(encoding="utf-8") as f:
-    raw_config = json.load(f)
-
 # Загружаем остальную конфигурацию
 config = Fastspeech2Config()
 config.load_json(str(CONFIG_PATH))
 
-# Восстанавливаем исходный фонемный словарь
-char_data = raw_config["characters"]
-
-config.characters = CharactersConfig(
-    **{
-        **(char_data or {}),
-        "characters": None,
-    }
-)
-
-# Возвращаем список, который Coqpit не смог десериализовать
-config.characters.characters = char_data["characters"]
+# Словарь хранится отдельно от config.json
+config.characters = load_characters(CONFIG_PATH.parent)
 
 # Создаём модель
 ap = AudioProcessor.init_from_config(config)

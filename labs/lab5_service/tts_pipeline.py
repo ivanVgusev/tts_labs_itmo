@@ -1,4 +1,3 @@
-import json
 import re
 import sys
 import time
@@ -17,6 +16,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from labs.lab1_text.text_normalizer import TextNormalizer
 from labs.lab2_pauses.pause_predictor import PausePredictor
 from labs.lab3_g2p.g2p import G2P, build_lexicon, load_tokens
+from labs.lab4_acoustic.character_config import load_characters
 
 
 SIL = "<SIL>"
@@ -54,7 +54,6 @@ class TTSPipeline:
         import torch
         from speechbrain.inference.vocoders import HIFIGAN
         from TTS.config import load_config
-        from TTS.tts.configs.shared_configs import CharactersConfig
         from TTS.tts.models.forward_tts import ForwardTTS
         from TTS.tts.utils.text.tokenizer import TTSTokenizer
         from TTS.utils.audio import AudioProcessor
@@ -62,11 +61,12 @@ class TTSPipeline:
         self.device = device if device == "cpu" or torch.cuda.is_available() else "cpu"
         run_dir = Path(run_dir)
         config_path = next(run_dir.rglob("config.json"))
-        checkpoint = sorted(run_dir.rglob("best_model*.pth"))[-1]
+        checkpoint = config_path.parent / "best_model.pth"
+        if not checkpoint.is_file():
+            checkpoint = sorted(run_dir.rglob("best_model*.pth"))[-1]
 
         config = load_config(str(config_path))
-        with config_path.open(encoding="utf-8") as file:
-            config.characters = CharactersConfig(**json.load(file)["characters"])
+        config.characters = load_characters(config_path.parent)
 
         self.ap = AudioProcessor.init_from_config(config)
         self.tokenizer, self.config = TTSTokenizer.init_from_config(config)
